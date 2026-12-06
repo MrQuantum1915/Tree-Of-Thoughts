@@ -42,7 +42,9 @@ def get_votes(task, x, ys, n_evaluate_sample):
 
 def get_proposals(task, x, y): 
     propose_prompt = task.propose_prompt_wrap(x, y)
-    raw_responses = get_response(propose_prompt, n=1, stop=None, max_tokens=1000)
+    raw_responses = get_response(
+        propose_prompt, n=1, stop=None, max_tokens=getattr(task, 'max_tokens', 1000)
+    )
     raw_text = raw_responses[0] if raw_responses else ""
     proposals = [line.strip() for line in raw_text.split('\n') if line.strip()]
     if 'left: ' in raw_text:
@@ -65,8 +67,19 @@ def get_samples(task, x, y, n_generate_sample, prompt_sample, stop):
         prompt = task.cot_prompt_wrap(x, y)
     else:
         raise ValueError(f'prompt_sample {prompt_sample} not recognized')
-    samples = get_response(prompt, n=n_generate_sample, stop=stop, max_tokens=1000)
-    return [y + _ for _ in samples]
+    samples = get_response(
+        prompt,
+        n=n_generate_sample,
+        stop=stop,
+        max_tokens=getattr(task, 'max_tokens', 1000),
+    )
+    separator = '\n' if y and not y.endswith('\n') else ''
+    prefix = '' if getattr(task, 'sample_outputs_are_complete', False) else y + separator
+    return [
+        prefix + sample
+        for sample in samples
+        if sample and sample.strip()
+    ]
 
 def solve(args, task, idx, to_print=True):
     global get_response
@@ -115,6 +128,11 @@ def solve(args, task, idx, to_print=True):
         
         infos.append({'step': step, 'x': x, 'ys': ys, 'new_ys': new_ys, 'values': values, 'select_new_ys': select_new_ys})
         ys = select_new_ys
+        # Stop expanding a branch once it already contains a complete
+        # solution.  This prevents repeated full-solution samples from being
+        # appended to an already solved Sokoban path.
+        if any(task.test_output(idx, y).get('r', 0) >= 1.0 for y in ys):
+            break
     
     if to_print: 
         print(ys)

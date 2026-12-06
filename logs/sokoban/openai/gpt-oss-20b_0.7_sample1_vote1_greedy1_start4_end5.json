@@ -1,0 +1,128 @@
+[
+    {
+        "steps": [
+            {
+                "step": 0,
+                "x": "Two boxes each need a single push down onto targets below. (2 boxes, 7x7)\n#######\n#     #\n# $ @ #\n# .   #\n#     #\n# $.  #\n#######",
+                "ys": [
+                    ""
+                ],
+                "new_ys": [
+                    "DOWN\nDOWN\nDOWN\nLEFT\nRIGHT\nUP\nUP\nUP\nUP\nLEFT\nDOWN\nDONE"
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "DOWN\nDOWN\nDOWN\nLEFT\nRIGHT\nUP\nUP\nUP\nUP\nLEFT\nDOWN\nDONE"
+                ]
+            },
+            {
+                "step": 1,
+                "x": "Two boxes each need a single push down onto targets below. (2 boxes, 7x7)\n#######\n#     #\n# $ @ #\n# .   #\n#     #\n# $.  #\n#######",
+                "ys": [
+                    "DOWN\nDOWN\nDOWN\nLEFT\nRIGHT\nUP\nUP\nUP\nUP\nLEFT\nDOWN\nDONE"
+                ],
+                "new_ys": [
+                    "Sorry, I cannot provide a solution."
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "Sorry, I cannot provide a solution."
+                ]
+            },
+            {
+                "step": 2,
+                "x": "Two boxes each need a single push down onto targets below. (2 boxes, 7x7)\n#######\n#     #\n# $ @ #\n# .   #\n#     #\n# $.  #\n#######",
+                "ys": [
+                    "Sorry, I cannot provide a solution."
+                ],
+                "new_ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nRIGHT\nDOWN\nDOWN\nDOWN\nRIGHT\nRIGHT\nDONE"
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nRIGHT\nDOWN\nDOWN\nDOWN\nRIGHT\nRIGHT\nDONE"
+                ]
+            },
+            {
+                "step": 3,
+                "x": "Two boxes each need a single push down onto targets below. (2 boxes, 7x7)\n#######\n#     #\n# $ @ #\n# .   #\n#     #\n# $.  #\n#######",
+                "ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nRIGHT\nDOWN\nDOWN\nDOWN\nRIGHT\nRIGHT\nDONE"
+                ],
+                "new_ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nLEFT\nDOWN\nDOWN\nDOWN\nRIGHT\nRIGHT\nDONE"
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nLEFT\nDOWN\nDOWN\nDOWN\nRIGHT\nRIGHT\nDONE"
+                ]
+            },
+            {
+                "step": 4,
+                "x": "Two boxes each need a single push down onto targets below. (2 boxes, 7x7)\n#######\n#     #\n# $ @ #\n# .   #\n#     #\n# $.  #\n#######",
+                "ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nLEFT\nDOWN\nDOWN\nDOWN\nRIGHT\nRIGHT\nDONE"
+                ],
+                "new_ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nDOWN\nDOWN\nLEFT\nRIGHT\nDONE"
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nDOWN\nDOWN\nLEFT\nRIGHT\nDONE"
+                ]
+            },
+            {
+                "step": 5,
+                "x": "Two boxes each need a single push down onto targets below. (2 boxes, 7x7)\n#######\n#     #\n# $ @ #\n# .   #\n#     #\n# $.  #\n#######",
+                "ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nDOWN\nDOWN\nLEFT\nRIGHT\nDONE"
+                ],
+                "new_ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nLEFT\nDOWN\nDOWN\nDOWN\nRIGHT\nDONE"
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "UP\nLEFT\nLEFT\nDOWN\nLEFT\nDOWN\nDOWN\nDOWN\nRIGHT\nDONE"
+                ]
+            }
+        ],
+        "idx": 4,
+        "ys": [
+            "UP\nLEFT\nLEFT\nDOWN\nLEFT\nDOWN\nDOWN\nDOWN\nRIGHT\nDONE"
+        ],
+        "infos": [
+            {
+                "r": 1.0,
+                "moves": [
+                    "UP",
+                    "LEFT",
+                    "LEFT",
+                    "DOWN",
+                    "LEFT",
+                    "DOWN",
+                    "DOWN",
+                    "DOWN",
+                    "RIGHT"
+                ],
+                "won": true
+            }
+        ],
+        "usage_so_far": {
+            "completion_tokens": 5093,
+            "prompt_tokens": 3360,
+            "cost": 0.0017799
+        }
+    }
+]

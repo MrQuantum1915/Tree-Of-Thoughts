@@ -1,0 +1,42 @@
+[
+    {
+        "steps": [
+            {
+                "step": 0,
+                "x": "Navigate around the crate to push it down onto the target. (1 box, 5x6)\n######\n#    #\n# @$ #\n#  . #\n######",
+                "ys": [
+                    ""
+                ],
+                "new_ys": [
+                    "UP\nRIGHT\nDOWN\nDONE"
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "UP\nRIGHT\nDOWN\nDONE"
+                ]
+            }
+        ],
+        "idx": 0,
+        "ys": [
+            "UP\nRIGHT\nDOWN\nDONE"
+        ],
+        "infos": [
+            {
+                "r": 1.0,
+                "moves": [
+                    "UP",
+                    "RIGHT",
+                    "DOWN"
+                ],
+                "won": true
+            }
+        ],
+        "usage_so_far": {
+            "completion_tokens": 377,
+            "prompt_tokens": 526,
+            "cost": 0.00015255
+        }
+    }
+]

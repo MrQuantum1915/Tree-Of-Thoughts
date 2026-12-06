@@ -1,0 +1,135 @@
+[
+  {
+    "id": 0,
+    "name": "Flank & Push",
+    "description": "Navigate around the crate to push it down onto the target. (1 box, 5x6)",
+    "board_lines": [
+      "######",
+      "#    #",
+      "# @$ #",
+      "#  . #",
+      "######"
+    ]
+  },
+  {
+    "id": 1,
+    "name": "L-Bend Delivery",
+    "description": "Route the crate around an interior wall to reach the upper alcove. (1 box, 6x7)",
+    "board_lines": [
+      "#######",
+      "#  .  #",
+      "# ##  #",
+      "# $   #",
+      "# @   #",
+      "#######"
+    ]
+  },
+  {
+    "id": 2,
+    "name": "Order Matters",
+    "description": "Clear the front crate first so you can loop behind the second crate. (2 boxes, 6x8)",
+    "board_lines": [
+      "########",
+      "#      #",
+      "#  $   #",
+      "# @$. .#",
+      "#      #",
+      "########"
+    ]
+  },
+  {
+    "id": 3,
+    "name": "Corner Trap",
+    "description": "Push the lower crate aside without wedging it into the right wall corner. (2 boxes, 6x8)",
+    "board_lines": [
+      "########",
+      "#  .   #",
+      "# #$#  #",
+      "#  $   #",
+      "# @.   #",
+      "########"
+    ]
+  },
+  {
+    "id": 4,
+    "name": "Temporary Parking",
+    "description": "Park one crate in the upper hallway to unblock the right target, then loop around. (2 boxes, 7x7)",
+    "board_lines": [
+      "#######",
+      "#     #",
+      "#   . #",
+      "# #$$ #",
+      "# # @ #",
+      "#   . #",
+      "#######"
+    ]
+  },
+  {
+    "id": 5,
+    "name": "Crossroads Swap",
+    "description": "Untangle two crates at a central pillar to send one left and one up. (2 boxes, 7x7)",
+    "board_lines": [
+      "#######",
+      "#  .  #",
+      "#  #  #",
+      "#.$$ @#",
+      "#  #  #",
+      "#     #",
+      "#######"
+    ]
+  },
+  {
+    "id": 6,
+    "name": "Triple Pivot",
+    "description": "Disperse three clustered crates outward onto three cardinal targets. (3 boxes, 7x7)",
+    "board_lines": [
+      "#######",
+      "#  .  #",
+      "#  $  #",
+      "#. $@ #",
+      "#  $  #",
+      "#  .  #",
+      "#######"
+    ]
+  },
+  {
+    "id": 7,
+    "name": "Vault Lock",
+    "description": "Unlock the top target first, then sequence two crates into the eastern bay. (3 boxes, 6x8)",
+    "board_lines": [
+      "########",
+      "#   .  #",
+      "#  $$  #",
+      "# #$ . #",
+      "# @  . #",
+      "########"
+    ]
+  },
+  {
+    "id": 8,
+    "name": "Four Corners",
+    "description": "Guide four inner crates outward into each corner target without blocking access. (4 boxes, 7x7)",
+    "board_lines": [
+      "#######",
+      "#.   .#",
+      "# $ $ #",
+      "#  @  #",
+      "# $ $ #",
+      "#.   .#",
+      "#######"
+    ]
+  },
+  {
+    "id": 9,
+    "name": "Warehouse Grandmaster",
+    "description": "Orchestrate four crates across north and south loading bays without gridlock. (4 boxes, 6x9)",
+    "board_lines": [
+      "#########",
+      "#  . .  #",
+      "#  $$$  #",
+      "#  @ $  #",
+      "#  . .  #",
+      "#########"
+    ]
+  }
+]

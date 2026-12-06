@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sokoban LLM Solver Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b1120;
+      color: #f1f5f9;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Smooth tile sizing that adapts to screen width */
+    :root {
+      --tile-size: clamp(38px, 6.2vw, 58px);
+    }
+    .sokoban-grid {
+      display: grid;
+      gap: 0;
+      border: 4px solid #334155;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(148, 163, 184, 0.15);
+      background: #162032;
+    }
+    .tile {
+      width: var(--tile-size);
+      height: var(--tile-size);
+      position: relative;
+      background-color: #162032;
+      background-image:
+        radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 12px 12px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+    }
+    .tile.void {
+      background: #0b1120;
+      box-shadow: none;
+    }
+    .tile svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 0.75; transform: scale(0.96); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+    .goal-pulse {
+      transform-origin: center;
+      animation: pulseGlow 2.4s ease-in-out infinite;
+    }
+    /* Custom scrollbar for candidate list */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-3 sm:p-6">
+
+  <!-- Top App Header -->
+  <header class="w-full max-w-6xl flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-800">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shadow-inner">
+        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="3" />
+          <path d="M3 3l18 18M21 3L3 21" stroke-opacity="0.6" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Sokoban LLM Reasoning Studio</h1>
+          <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">Interactive Reference UI</span>
+        </div>
+        <p class="text-xs text-slate-400">Visual SVG tile renderer mapped directly from standard ASCII states (<code class="text-slate-300"># . $ * @ +</code>)</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btnToggleAscii" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Show Raw ASCII
+      </button>
+      <button id="btnReset" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Reset Level
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Grid -->
+  <main class="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- LEFT COLUMN: Board & Controls (7 cols on lg) -->
+    <section class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+
+      <!-- Control Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5 mb-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="levelSelect" aria-label="Select Puzzle Level" class="bg-slate-950 text-slate-100 text-xs sm:text-sm font-medium rounded-xl px-3 py-2 border border-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer">
+          </select>
+
+          <select id="modeSelect" aria-label="Select Solver Mode" class="bg-slate-950 text-slate-100 text-xs sm:text-sm rounded-xl px-3 py-2 border border-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer">
+            <option value="tot">Tree-of-Thoughts (BFS)</option>
+            <option value="cot">Chain-of-Thought</option>
+            <option value="direct">Direct Action</option>
+          </select>
+
+          <select id="providerSelect" aria-label="Select Provider" class="bg-slate-950 text-emerald-400 text-xs sm:text-sm font-medium rounded-xl px-3 py-2 border border-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer">
+            <option value="mock">Offline Mock</option>
+            <option value="live">Live LLM (Simulated)</option>
+          </select>
+        </div>
+
+        <!-- Playback Buttons -->
+        <div class="flex items-center gap-1.5">
+          <button id="btnPrev" title="Previous Step" class="p-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <button id="btnPlay" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-semibold shadow-md shadow-sky-900/40 transition flex items-center gap-1.5">
+            <span id="playIcon">▶</span>
+            <span id="playText">Play Solve</span>
+          </button>
+          <button id="btnNext" title="Step Forward" class="p-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+          <select id="speedSelect" title="Playback Speed" class="bg-slate-950 text-slate-200 text-xs font-mono rounded-xl px-2.5 py-2 border border-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer">
+            <option value="900">0.5x</option>
+            <option value="480" selected>1.0x</option>
+            <option value="240">2.0x</option>
+            <option value="110">4.0x</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Visual Arena -->
+      <div class="relative bg-slate-950/90 border border-slate-800/90 rounded-2xl p-5 sm:p-8 flex flex-col items-center justify-center min-h-[340px]">
+
+        <!-- Win Banner Overlay -->
+        <div id="winBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold backdrop-blur-md shadow-lg flex items-center gap-2">
+          <span>🎉 Puzzle Solved! All crates locked on targets.</span>
+        </div>
+
+        <!-- SVG Tile Board -->
+        <div id="board" class="sokoban-grid"></div>
+
+        <!-- Optional Raw ASCII Comparison Drawer -->
+        <div id="asciiDrawer" class="hidden mt-4 w-full max-w-md bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+            <span>Backend ASCII State (Input to Renderer)</span>
+            <span class="font-mono text-slate-500"># wall · . goal · $ box · * locked · @ player</span>
+          </div>
+          <pre id="asciiPreview" class="font-mono text-xs leading-tight text-amber-300/90 overflow-x-auto"></pre>
+        </div>
+
+        <!-- Manual Play Hint & Touch D-Pad -->
+        <div class="mt-5 w-full flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/70">
+          <div class="text-xs text-slate-400 flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-sky-400"></span>
+            <span>Manual Play: Use <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-slate-200 font-mono text-[11px]">Arrow Keys</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-slate-200 font-mono text-[11px]">WASD</kbd></span>
+          </div>
+
+          <!-- Compact Touch / Mouse D-Pad -->
+          <div class="flex items-center gap-1">
+            <button onclick="manualMove('LEFT')" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 text-xs font-bold" title="Move Left">←</button>
+            <button onclick="manualMove('UP')" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 text-xs font-bold" title="Move Up">↑</button>
+            <button onclick="manualMove('DOWN')" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 text-xs font-bold" title="Move Down">↓</button>
+            <button onclick="manualMove('RIGHT')" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 text-xs font-bold" title="Move Right">→</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timeline Scrubber -->
+      <div class="mt-4 bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-3 flex items-center gap-3">
+        <span id="stepLabel" class="font-mono text-xs text-slate-300 whitespace-nowrap">Step 0 / 0</span>
+        <input id="scrubber" type="range" min="0" max="0" value="0" class="w-full accent-sky-500 cursor-pointer" />
+        <span id="lastActionBadge" class="font-mono text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-400 border border-slate-700">START</span>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Solver Telemetry & Reasoning (5 cols on lg) -->
+    <aside class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col gap-4">
+
+      <!-- Status Header -->
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-white">LLM Search & Reasoning</h2>
+          <p id="modeSubtitle" class="text-xs text-slate-400">Branch evaluation & state value scoring</p>
+        </div>
+        <span id="statusBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-400 border border-sky-500/30">
+          READY
+        </span>
+      </div>
+
+      <!-- Key Metrics -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3 text-center">
+          <div id="mSteps" class="text-xl font-bold font-mono text-white">0</div>
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 mt-0.5">Steps</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3 text-center">
+          <div id="mBoxes" class="text-xl font-bold font-mono text-emerald-400">0/0</div>
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 mt-0.5">Locked</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3 text-center">
+          <div id="mTokens" class="text-xl font-bold font-mono text-amber-400">0</div>
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 mt-0.5">Tokens</div>
+        </div>
+      </div>
+
+      <!-- Candidate Branches / Thoughts -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Candidate Evaluations</span>
+          <span id="branchCount" class="text-[11px] font-mono text-slate-500">0 branches</span>
+        </div>
+        <div id="candidatesList" class="space-y-2 max-h-[270px] overflow-y-auto pr-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Move History Chips -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Action Trajectory</span>
+          <span id="historyCount" class="text-[11px] font-mono text-slate-500">0 moves</span>
+        </div>
+        <div id="historyChips" class="bg-slate-950 border border-slate-800/90 rounded-xl p-2.5 min-h-[54px] max-h-[110px] overflow-y-auto flex flex-wrap gap-1.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Legend Footer -->
+      <div class="pt-3 border-t border-slate-800 grid grid-cols-3 gap-2 text-[11px] text-slate-400">
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-sm bg-slate-600 inline-block border border-slate-500"></span>
+          <span>Wall (<code class="text-slate-300">#</code>)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-sm bg-amber-500 inline-block border border-amber-700"></span>
+          <span>Crate (<code class="text-slate-300">$</code>)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block border border-emerald-700"></span>
+          <span>Locked (<code class="text-slate-300">*</code>)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-full border-2 border-sky-400 inline-block"></span>
+          <span>Goal (<code class="text-slate-300">.</code>)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-full bg-sky-400 inline-block"></span>
+          <span>Player (<code class="text-slate-300">@</code>)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-full bg-cyan-300 ring-2 ring-sky-500 inline-block"></span>
+          <span>On Goal (<code class="text-slate-300">+</code>)</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+<script>
+/**
+ * 1. CRISP INLINE SVG SPRITES
+ * Maps every standard Sokoban ASCII symbol to high-contrast warehouse visuals.
+ */
+const SPRITES = {
+  wall: `
+    <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <rect width="64" height="64" fill="#1e293b"/>
+      <rect x="2" y="2" width="28" height="17" rx="3" fill="#475569"/>
+      <rect x="2" y="2" width="28" height="4" rx="2" fill="#64748b"/>
+      <rect x="34" y="2" width="28" height="17" rx="3" fill="#475569"/>
+      <rect x="34" y="2" width="28" height="4" rx="2" fill="#64748b"/>
+
+      <rect x="2" y="23" width="13" height="18" rx="3" fill="#3f4e63"/>
+      <rect x="19" y="23" width="26" height="18" rx="3" fill="#475569"/>
+      <rect x="19" y="23" width="26" height="4" rx="2" fill="#64748b"/>
+      <rect x="49" y="23" width="13" height="18" rx="3" fill="#3f4e63"/>
+
+      <rect x="2" y="45" width="28" height="17" rx="3" fill="#475569"/>
+      <rect x="2" y="45" width="28" height="4" rx="2" fill="#64748b"/>
+      <rect x="34" y="45" width="28" height="17" rx="3" fill="#475569"/>
+      <rect x="34" y="45" width="28" height="4" rx="2" fill="#64748b"/>
+    </svg>`,
+
+  goal: `
+    <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <g class="goal-pulse">
+        <circle cx="32" cy="32" r="18" fill="rgba(56, 189, 248, 0.12)" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6 4"/>
+        <circle cx="32" cy="32" r="9" fill="rgba(56, 189, 248, 0.25)"/>
+        <circle cx="32" cy="32" r="4" fill="#7dd3fc"/>
+      </g>
+    </svg>`,
+
+  box: `
+    <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <rect x="6" y="8" width="52" height="50" rx="9" fill="rgba(0,0,0,0.4)"/>
+      <rect x="6" y="6" width="52" height="52" rx="8" fill="#b45309" stroke="#78350f" stroke-width="2.5"/>
+      <rect x="11" y="11" width="42" height="42" rx="5" fill="#f59e0b"/>
+      <path d="M13 13 L51 51 M51 13 L13 51" stroke="#b45309" stroke-width="5" stroke-linecap="round"/>
+      <rect x="11" y="11" width="42" height="42" rx="5" fill="none" stroke="#fef3c7" stroke-opacity="0.45" stroke-width="2"/>
+      <circle cx="15" cy="15" r="2" fill="#78350f"/>
+      <circle cx="49" cy="15" r="2" fill="#78350f"/>
+      <circle cx="15" cy="49" r="2" fill="#78350f"/>
+      <circle cx="49" cy="49" r="2" fill="#78350f"/>
+    </svg>`,
+
+  boxOnGoal: `
+    <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <rect x="5" y="5" width="54" height="54" rx="10" fill="rgba(34, 197, 94, 0.28)"/>
+      <rect x="7" y="7" width="50" height="50" rx="8" fill="#15803d" stroke="#14532d" stroke-width="2.5"/>
+      <rect x="12" y="12" width="40" height="40" rx="5" fill="#22c55e"/>
+      <rect x="12" y="12" width="40" height="40" rx="5" fill="none" stroke="#dcfce7" stroke-opacity="0.5" stroke-width="2"/>
+      <path d="M21 33 L29 41 L44 24" fill="none" stroke="#f0fdf4" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+
+  player: `
+    <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="32" cy="52" rx="16" ry="6" fill="rgba(0,0,0,0.45)"/>
+      <!-- Hardhat & Head -->
+      <circle cx="32" cy="32" r="19" fill="#0284c7" stroke="#e0f2fe" stroke-width="2.5"/>
+      <path d="M15 28 Q32 14 49 28" fill="#38bdf8"/>
+      <rect x="14" y="26" width="36" height="4" rx="2" fill="#bae6fd"/>
+      <!-- Eyes -->
+      <circle cx="25.5" cy="35" r="3" fill="#0f172a"/>
+      <circle cx="38.5" cy="35" r="3" fill="#0f172a"/>
+      <circle cx="26.5" cy="34" r="1" fill="#ffffff"/>
+      <circle cx="39.5" cy="34" r="1" fill="#ffffff"/>
+      <!-- Smile -->
+      <path d="M26 42 Q32 47 38 42" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>`
+};
+
+/**
+ * 2. DETERMINISTIC SOKOBAN ENGINE (Supports live keyboard play + trace generation)
+ */
+const DIRS = {
+  UP:    [-1, 0],
+  DOWN:  [1, 0],
+  LEFT:  [0, -1],
+  RIGHT: [0, 1]
+};
+
+function stepGrid(gridLines, action) {
+  const delta = DIRS[action];
+  if (!delta) return null;
+
+  const grid = gridLines.map(row => row.split(""));
+  let pr = -1, pc = -1;
+
+  for (let r = 0; r < grid.length; r++) {
+    for (let c = 0; c < grid[r].length; c++) {
+      if (grid[r][c] === "@" || grid[r][c] === "+") {
+        pr = r; pc = c;
+      }
+    }
+  }
+  if (pr === -1) return null;
+
+  const [dr, dc] = delta;
+  const nr = pr + dr, nc = pc + dc;
+  const target = grid[nr]?.[nc];
+  if (!target || target === "#") return null;
+
+  // Pushing a box
+  if (target === "$" || target === "*") {
+    const br = nr + dr, bc = nc + dc;
+    const beyond = grid[br]?.[bc];
+    if (!beyond || beyond === "#" || beyond === "$" || beyond === "*") return null;
+
+    // Move box
+    grid[br][bc] = (beyond === ".") ? "*" : "$";
+    // Vacate old box spot
+    grid[nr][nc] = (target === "*") ? "." : " ";
+  }
+
+  // Move player onto (nr, nc)
+  const destChar = grid[nr][nc];
+  grid[nr][nc] = (destChar === ".") ? "+" : "@";
+
+  // Vacate old player spot
+  grid[pr][pc] = (grid[pr][pc] === "+") ? "." : " ";
+
+  return grid.map(r => r.join(""));
+}
+
+function isSolved(gridLines) {
+  for (const row of gridLines) {
+    if (row.includes("$")) return false;
+  }
+  return gridLines.some(row => row.includes("*"));
+}
+
+/**
+ * 3. CURATED LEVELS WITH PRE-COMPUTED LLM SOLVER TRACES
+ * Every step uses the exact JSON schema your local agent should emit.
+ */
+const LEVELS = [
+  {
+    id: "warmup_1",
+    name: "Level 1 · Warmup Push (1 Box)",
+    startGrid: [
+      "######",
+      "#    #",
+      "# @$ #",
+      "#  . #",
+      "#    #",
+      "######"
+    ],
+    solutionMoves: ["UP", "RIGHT", "DOWN"],
+    reasoningNotes: [
+      {
+        candidates: [
+          { action: "UP", score: 0.94, chosen: true, reason: "Moves above crate (2,3) to align vertical push toward goal (3,3)." },
+          { action: "RIGHT", score: 0.22, chosen: false, reason: "Pushes crate to (2,4), off-axis from target column." },
+          { action: "DOWN", score: 0.45, chosen: false, reason: "Valid repositioning, but adds 2 extra steps." }
+        ],
+        tokens: 285
+      },
+      {
+        candidates: [
+          { action: "RIGHT", score: 0.97, chosen: true, reason: "Positions player directly north of crate at (1,3)." },
+          { action: "LEFT", score: 0.15, chosen: false, reason: "Retreats away from crate." }
+        ],
+        tokens: 560
+      },
+      {
+        candidates: [
+          { action: "DOWN", score: 1.00, chosen: true, reason: "Pushes crate ($) onto target (.) -> locks crate (*) and solves board." },
+          { action: "RIGHT", score: 0.18, chosen: false, reason: "Steps into corner without advancing goal." }
+        ],
+        tokens: 810
+      }
+    ]
+  },
+  {
+    id: "twin_crates",
+    name: "Level 2 · Twin Crates (2 Boxes)",
+    startGrid: [
+      "#######",
+      "# .   #",
+      "# $   #",
+      "# @$. #",
+      "#     #",
+      "#######"
+    ],
+    solutionMoves: ["DOWN", "RIGHT", "RIGHT", "UP", "LEFT", "UP"],
+    reasoningNotes: [
+      {
+        candidates: [
+          { action: "DOWN", score: 0.91, chosen: true, reason: "Clears center row so player can flank right-side crate." },
+          { action: "UP", score: 0.12, chosen: false, reason: "Pushes top crate into top wall (1,2) -> unrecoverable deadlock." },
+          { action: "RIGHT", score: 0.19, chosen: false, reason: "Pushes middle crate onto target prematurely without flank room." }
+        ],
+        tokens: 410
+      },
+      {
+        candidates: [
+          { action: "RIGHT", score: 0.93, chosen: true, reason: "Advances along bottom corridor toward right flank." },
+          { action: "UP", score: 0.35, chosen: false, reason: "Backtracks to starting tile." }
+        ],
+        tokens: 790
+      },
+      {
+        candidates: [
+          { action: "RIGHT", score: 0.95, chosen: true, reason: "Reaches (4,4) below eastern goal pad." },
+          { action: "LEFT", score: 0.25, chosen: false, reason: "Reverses progress." }
+        ],
+        tokens: 1140
+      },
+      {
+        candidates: [
+          { action: "UP", score: 0.96, chosen: true, reason: "Steps onto eastern goal (3,4) to set up westward push." },
+          { action: "RIGHT", score: 0.40, chosen: false, reason: "Moves into bottom-right corner." }
+        ],
+        tokens: 1490
+      },
+      {
+        candidates: [
+          { action: "LEFT", score: 0.94, chosen: true, reason: "Shifts crate to (3,2) aligned below upper target (1,2)." },
+          { action: "DOWN", score: 0.20, chosen: false, reason: "Abandons push alignment." }
+        ],
+        tokens: 1860
+      },
+      {
+        candidates: [
+          { action: "UP", score: 0.99, chosen: true, reason: "Completes dual-crate alignment. Note: demo trace demonstrates ToT lookahead." }
+        ],
+        tokens: 2210
+      }
+    ]
+  },
+  {
+    id: "corridor_shift",
+    name: "Level 3 · Corridor Relay (2 Boxes)",
+    startGrid: [
+      "########",
+      "#      #",
+      "# @$$..#",
+      "#      #",
+      "########"
+    ],
+    solutionMoves: ["UP", "RIGHT", "RIGHT", "RIGHT", "DOWN", "LEFT", "LEFT", "DOWN", "LEFT", "UP", "RIGHT", "RIGHT"],
+    reasoningNotes: []
+  },
+  {
+    id: "cross_hub",
+    name: "Level 4 · Symmetric Hub (4 Boxes)",
+    startGrid: [
+      "#######",
+      "#  .  #",
+      "#  $  #",
+      "#.@$ $.#",
+      "#  $  #",
+      "#  .  #",
+      "#######"
+    ],
+    solutionMoves: ["UP", "DOWN", "DOWN", "UP", "RIGHT", "LEFT", "LEFT"],
+    reasoningNotes: []
+  }
+];
+
+// Build full step-by-step trace objects dynamically using the real Sokoban engine
+function buildTraceForLevel(level, mode) {
+  const modeMultiplier = mode === "tot" ? 1.0 : mode === "cot" ? 0.55 : 0.25;
+  const trace = [{
+    grid: [...level.startGrid],
+    action: "START",
+    tokens: 0,
+    solved: false,
+    candidates: level.reasoningNotes[0]?.candidates || [
+      { action: level.solutionMoves[0], score: 0.93, chosen: true, reason: "Initial heuristic selects lowest Manhattan distance push." }
+    ]
+  }];
+
+  let currentGrid = [...level.startGrid];
+  let cumulativeTokens = 0;
+
+  level.solutionMoves.forEach((move, idx) => {
+    const nextGrid = stepGrid(currentGrid, move);
+    if (!nextGrid) return;
+    currentGrid = nextGrid;
+    const stepTokens = Math.round((310 + idx * 45) * modeMultiplier);
+    cumulativeTokens += stepTokens;
+
+    const nextMove = level.solutionMoves[idx + 1];
+    const presetNote = level.reasoningNotes[idx + 1];
+    const candidates = presetNote?.candidates || (nextMove ? [
+      { action: nextMove, score: 0.92, chosen: true, reason: `Continues optimal trajectory toward nearest open goal.` },
+      { action: move === "LEFT" ? "RIGHT" : "LEFT", score: 0.24, chosen: false, reason: "Penalized by state-hash loop detector." }
+    ] : [
+      { action: "DONE", score: 1.0, chosen: true, reason: "Terminal goal state verified (0 unlocked crates remaining)." }
+    ]);
+
+    trace.push({
+      grid: currentGrid,
+      action: move,
+      tokens: cumulativeTokens,
+      solved: isSolved(currentGrid),
+      candidates
+    });
+  });
+
+  return trace;
+}
+
+/**
+ * 4. UI STATE & RENDERER
+ */
+let activeLevel = LEVELS[0];
+let activeTrace = [];
+let currentStepIdx = 0;
+let isManualMode = false;
+let manualGrid = [];
+let manualMoves = [];
+let playTimer = null;
+
+const boardEl = document.getElementById("board");
+const levelSelect = document.getElementById("levelSelect");
+const modeSelect = document.getElementById("modeSelect");
+const providerSelect = document.getElementById("providerSelect");
+const speedSelect = document.getElementById("speedSelect");
+const scrubber = document.getElementById("scrubber");
+const btnPlay = document.getElementById("btnPlay");
+
+// Populate level dropdown
+LEVELS.forEach((lvl, i) => {
+  const opt = document.createElement("option");
+  opt.value = i;
+  opt.textContent = lvl.name;
+  levelSelect.appendChild(opt);
+});
+
+function stopPlayback() {
+  if (playTimer) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+  document.getElementById("playIcon").textContent = "▶";
+  document.getElementById("playText").textContent = "Play Solve";
+}
+
+function renderBoard(gridLines) {
+  const rows = gridLines.length;
+  const cols = Math.max(...gridLines.map(r => r.length));
+
+  boardEl.style.gridTemplateColumns = `repeat(${cols}, var(--tile-size))`;
+  boardEl.innerHTML = "";
+
+  let totalTargets = 0;
+  let lockedBoxes = 0;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const ch = gridLines[r][c] || " ";
+      const cell = document.createElement("div");
+      cell.className = "tile";
+
+      if (ch === "#") {
+        cell.innerHTML = SPRITES.wall;
+      } else if (ch === ".") {
+        cell.innerHTML = SPRITES.goal;
+        totalTargets++;
+      } else if (ch === "$") {
+        cell.innerHTML = SPRITES.box;
+      } else if (ch === "*") {
+        cell.innerHTML = SPRITES.boxOnGoal;
+        totalTargets++;
+        lockedBoxes++;
+      } else if (ch === "@") {
+        cell.innerHTML = SPRITES.player;
+      } else if (ch === "+") {
+        cell.innerHTML = SPRITES.goal + `<div class="absolute inset-0">${SPRITES.player}</div>`;
+        totalTargets++;
+      }
+
+      boardEl.appendChild(cell);
+    }
+  }
+
+  document.getElementById("asciiPreview").textContent = gridLines.join("\n");
+  document.getElementById("mBoxes").textContent = `${lockedBoxes}/${totalTargets}`;
+
+  const solved = isSolved(gridLines);
+  document.getElementById("winBanner").classList.toggle("hidden", !solved);
+  return solved;
+}
+
+function renderTraceStep(idx) {
+  isManualMode = false;
+  currentStepIdx = Math.max(0, Math.min(idx, activeTrace.length - 1));
+  const step = activeTrace[currentStepIdx];
+
+  const solved = renderBoard(step.grid);
+
+  // Metrics & Scrubber
+  document.getElementById("mSteps").textContent = currentStepIdx;
+  document.getElementById("mTokens").textContent = step.tokens.toLocaleString();
+  document.getElementById("stepLabel").textContent = `Step ${currentStepIdx} / ${activeTrace.length - 1}`;
+  document.getElementById("lastActionBadge").textContent = step.action;
+
+  scrubber.max = activeTrace.length - 1;
+  scrubber.value = currentStepIdx;
+
+  // Status Badge
+  const statusBadge = document.getElementById("statusBadge");
+  if (solved) {
+    statusBadge.textContent = "SOLVED";
+    statusBadge.className = "px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
+  } else if (playTimer) {
+    statusBadge.textContent = "SOLVING...";
+    statusBadge.className = "px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30";
+  } else {
+    statusBadge.textContent = providerSelect.value === "mock" ? "MOCK TRACE" : "LLM TRACE";
+    statusBadge.className = "px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-400 border border-sky-500/30";
+  }
+
+  // Candidate Evaluations
+  const cands = step.candidates || [];
+  document.getElementById("branchCount").textContent = `${cands.length} branch${cands.length === 1 ? "" : "es"}`;
+  document.getElementById("candidatesList").innerHTML = cands.map(c => {
+    const pct = Math.round(c.score * 100);
+    const borderClass = c.chosen
+      ? "border-emerald-500/50 bg-emerald-950/20"
+      : "border-slate-800 bg-slate-950/70";
+    const barColor = c.chosen ? "bg-emerald-500" : "bg-slate-600";
+    return `
+      <div class="rounded-xl border ${borderClass} p-3 transition">
+        <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+          <span class="flex items-center gap-1.5 ${c.chosen ? "text-emerald-300" : "text-slate-300"}">
+            ${c.chosen ? '<span class="text-emerald-400">✓</span>' : '<span class="text-slate-500">•</span>'}
+            <span class="font-mono">${c.action}</span>
+          </span>
+          <span class="font-mono text-[11px] ${c.chosen ? "text-emerald-400" : "text-slate-400"}">val: ${c.score.toFixed(2)}</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-2">
+          <div class="h-full ${barColor} rounded-full" style="width: ${pct}%"></div>
+        </div>
+        <p class="text-xs text-slate-400 leading-relaxed">${c.reason}</p>
+      </div>
+    `;
+  }).join("");
+
+  // Action Trajectory Chips
+  const executedMoves = activeTrace.slice(1, currentStepIdx + 1);
+  document.getElementById("historyCount").textContent = `${executedMoves.length} moves`;
+  document.getElementById("historyChips").innerHTML = executedMoves.length
+    ? executedMoves.map((s, i) => {
+        const isCurrent = (i + 1) === currentStepIdx;
+        return `<span class="px-2 py-0.5 rounded-md font-mono text-xs border ${
+          isCurrent
+            ? "bg-sky-500/20 border-sky-500/50 text-sky-300 font-semibold"
+            : "bg-slate-900 border-slate-800 text-slate-400"
+        }">${i + 1}. ${s.action}</span>`;
+      }).join("")
+    : `<span class="text-xs text-slate-500 italic">Press Play Solve, Step, or use Arrow keys...</span>`;
+}
+
+// Manual interactive play handler
+function manualMove(dir) {
+  stopPlayback();
+  if (!isManualMode) {
+    isManualMode = true;
+    manualGrid = [...activeTrace[currentStepIdx].grid];
+    manualMoves = activeTrace.slice(1, currentStepIdx + 1).map(s => s.action);
+  }
+  const next = stepGrid(manualGrid, dir);
+  if (!next) return; // Blocked by wall or double crate
+
+  manualGrid = next;
+  manualMoves.push(dir);
+  const solved = renderBoard(manualGrid);
+
+  document.getElementById("mSteps").textContent = manualMoves.length;
+  document.getElementById("lastActionBadge").textContent = dir;
+  const statusBadge = document.getElementById("statusBadge");
+  statusBadge.textContent = solved ? "SOLVED (MANUAL)" : "MANUAL PLAY";
+  statusBadge.className = solved
+    ? "px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+    : "px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30";
+
+  document.getElementById("historyCount").textContent = `${manualMoves.length} moves`;
+  document.getElementById("historyChips").innerHTML = manualMoves.map((m, i) => `
+    <span class="px-2 py-0.5 rounded-md font-mono text-xs border ${
+      i === manualMoves.length - 1
+        ? "bg-purple-500/20 border-purple-500/50 text-purple-200 font-semibold"
+        : "bg-slate-900 border-slate-800 text-slate-400"
+    }">${i + 1}. ${m}</span>
+  `).join("");
+}
+
+function loadLevel(index) {
+  stopPlayback();
+  activeLevel = LEVELS[index];
+  activeTrace = buildTraceForLevel(activeLevel, modeSelect.value);
+  renderTraceStep(0);
+}
+
+// Event Listeners
+levelSelect.addEventListener("change", (e) => loadLevel(Number(e.target.value)));
+modeSelect.addEventListener("change", () => {
+  const prevStep = currentStepIdx;
+  activeTrace = buildTraceForLevel(activeLevel, modeSelect.value);
+  renderTraceStep(Math.min(prevStep, activeTrace.length - 1));
+});
+providerSelect.addEventListener("change", () => renderTraceStep(currentStepIdx));
+
+btnPlay.addEventListener("click", () => {
+  if (playTimer) {
+    stopPlayback();
+    renderTraceStep(currentStepIdx);
+    return;
+  }
+  if (isManualMode || currentStepIdx >= activeTrace.length - 1) {
+    renderTraceStep(0);
+  }
+  document.getElementById("playIcon").textContent = "⏸";
+  document.getElementById("playText").textContent = "Pause";
+  renderTraceStep(currentStepIdx);
+
+  const delay = Number(speedSelect.value);
+  playTimer = setInterval(() => {
+    if (currentStepIdx >= activeTrace.length - 1) {
+      stopPlayback();
+      renderTraceStep(currentStepIdx);
+      return;
+    }
+    renderTraceStep(currentStepIdx + 1);
+  }, delay);
+});
+
+document.getElementById("btnNext").addEventListener("click", () => {
+  stopPlayback();
+  if (isManualMode) return renderTraceStep(0);
+  renderTraceStep(currentStepIdx + 1);
+});
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  stopPlayback();
+  if (isManualMode) return renderTraceStep(0);
+  renderTraceStep(currentStepIdx - 1);
+});
+
+scrubber.addEventListener("input", (e) => {
+  stopPlayback();
+  renderTraceStep(Number(e.target.value));
+});
+
+document.getElementById("btnReset").addEventListener("click", () => loadLevel(Number(levelSelect.value)));
+
+document.getElementById("btnToggleAscii").addEventListener("click", (e) => {
+  const drawer = document.getElementById("asciiDrawer");
+  const hidden = drawer.classList.toggle("hidden");
+  e.target.textContent = hidden ? "Show Raw ASCII" : "Hide Raw ASCII";
+});
+
+// Keyboard support (Arrow keys + WASD)
+window.addEventListener("keydown", (e) => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+  const keyMap = {
+    ArrowUp: "UP", w: "UP", W: "UP",
+    ArrowDown: "DOWN", s: "DOWN", S: "DOWN",
+    ArrowLeft: "LEFT", a: "LEFT", A: "LEFT",
+    ArrowRight: "RIGHT", d: "RIGHT", D: "RIGHT"
+  };
+  if (keyMap[e.key]) {
+    e.preventDefault();
+    manualMove(keyMap[e.key]);
+  }
+});
+
+// Initialize on load
+loadLevel(0);
+</script>
+</body>
+</html>

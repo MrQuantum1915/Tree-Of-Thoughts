@@ -31,7 +31,7 @@ def run(args):
         
         # log main metric
         accs = [info['r'] for info in infos]
-        cnt_avg += sum(accs) / len(accs)
+        cnt_avg += sum(accs) / len(accs) if accs else 0.0
         cnt_any += any(accs)
         print(i, 'sum(accs)', sum(accs), 'cnt_avg', cnt_avg, 'cnt_any', cnt_any, '\n')
     
@@ -42,10 +42,10 @@ def run(args):
 
 def parse_args():
     args = argparse.ArgumentParser()
-    args.add_argument('--backend', type=str, default='openai/gpt-oss-20b')
+    args.add_argument('--backend', type=str, default='nvidia/nemotron-3.5-lightning:free')
     args.add_argument('--temperature', type=float, default=0.7)
 
-    args.add_argument('--task', type=str, required=True, choices=['game24', 'text', 'crosswords'])
+    args.add_argument('--task', type=str, required=True, choices=['game24', 'text', 'crosswords', 'sokoban'])
     args.add_argument('--task_start_index', type=int, default=900)
     args.add_argument('--task_end_index', type=int, default=1000)
 
@@ -60,6 +60,9 @@ def parse_args():
     args.add_argument('--n_select_sample', '--n-select-sample', dest='n_select_sample', type=int, default=1)
 
     args = args.parse_args()
+    if args.task == 'sokoban' and args.task_start_index == 900 and args.task_end_index == 1000:
+        args.task_start_index = 0
+        args.task_end_index = 1
     return args
 
 

@@ -19,6 +19,7 @@ dependencies = [
 
 [project.scripts]
 tree-of-thoughts = "tot:main"
+sokoban-ui = "tot.ui.sokoban.server:main"
 
 [tool.uv.build-backend]
 module-name = "tot"

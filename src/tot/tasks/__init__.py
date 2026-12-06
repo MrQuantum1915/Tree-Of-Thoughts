@@ -8,4 +8,7 @@ def get_task(name):
     if name == "crosswords":
         from tot.tasks.crosswords import MiniCrosswordsTask
         return MiniCrosswordsTask()
+    if name == "sokoban":
+        from tot.tasks.sokoban import SokobanTask
+        return SokobanTask()
     raise NotImplementedError(f"Unknown task: {name}")

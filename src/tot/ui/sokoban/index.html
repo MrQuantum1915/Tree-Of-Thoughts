@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sokoban ToT BFS Studio</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --panel: #0f172a;
+      --line: #1e293b;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --tile: clamp(36px, 5.2vw, 54px);
+      font: 14px Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: #e2e8f0; }
+    button, select { font: inherit; color: inherit; background: #020617; border: 1px solid #334155; border-radius: 8px; padding: .45rem .65rem; cursor: pointer; }
+    button:hover, select:hover { border-color: var(--blue); }
+    button.primary { background: #0284c7; border-color: #0284c7; font-weight: 600; color: #fff; }
+    .app { width: min(1240px, calc(100% - 24px)); margin: auto; padding: 18px 0 32px; }
+    header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+    h1 { font-size: 20px; margin: 0; }
+    h2 { font-size: 13px; margin: 0; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .workspace { display: grid; grid-template-columns: minmax(0, 7fr) minmax(340px, 5fr); gap: 16px; margin-top: 16px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+    .toolbar { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .arena { min-height: 330px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #020617; position: relative; }
+    .board { display: grid; gap: 2px; padding: 4px; border: 3px solid #334155; border-radius: 8px; background: #1e293b; }
+    .tile { width: var(--tile); height: var(--tile); display: grid; place-items: center; background: #162032; }
+    .tile.empty { background: #0f172a; }
+    .tile.wall { background: linear-gradient(135deg, #475569 0 48%, #334155 49% 100%); box-shadow: inset 0 2px #64748b, inset 0 -2px #1e293b; }
+    .tile.goal::before { content: ""; width: 42%; height: 42%; border: 3px dashed var(--blue); border-radius: 50%; }
+    .tile.box::after, .tile.locked::after { content: ""; width: 70%; height: 70%; border-radius: 7px; background: var(--amber); border: 2px solid #92400e; box-shadow: inset 0 0 0 3px #fbbf24; }
+    .tile.locked::after { background: var(--green); border-color: #166534; box-shadow: inset 0 0 0 3px #86efac; }
+    .tile.player::after { content: "●"; color: var(--blue); font-size: calc(var(--tile) * .55); text-shadow: 0 0 10px var(--blue); }
+    .timeline { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #020617; }
+    input[type=range] { flex: 1; accent-color: var(--blue); }
+    .mono { font-family: ui-monospace, monospace; font-size: 12px; }
+    /* BFS Tree Graph Canvas */
+    .tree-box { margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #020617; max-height: 420px; overflow: auto; position: relative; }
+    .tree-canvas { position: relative; min-width: 100%; min-height: 200px; }
+    .tree-svg { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 1; }
+    .tree-edge { fill: none; stroke: #334155; stroke-width: 1.5; stroke-linecap: round; transition: stroke 0.2s, stroke-width 0.2s; }
+    .tree-edge.on-path { stroke: var(--blue); stroke-width: 2.5; filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.4)); }
+    .tree-edge.deadlock { stroke: #991b1b; stroke-dasharray: 4 3; opacity: 0.6; }
+    .tree-edge.solved { stroke: var(--green); stroke-width: 3; filter: drop-shadow(0 0 6px rgba(34, 197, 94, 0.5)); }
+    .tree-depth-line { stroke: #1e293b; stroke-dasharray: 2 4; stroke-width: 1; }
+    .tree-depth-text { fill: #475569; font: 10px ui-monospace, monospace; }
+    .tree-node-card {
+      position: absolute;
+      width: 98px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #090e17;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 7px;
+      font: 11px ui-monospace, monospace;
+      color: #cbd5e1;
+      cursor: pointer;
+      user-select: none;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+      z-index: 2;
+    }
+    .tree-node-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--blue);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.7);
+      z-index: 10;
+    }
+    .tree-node-card.kept { border-color: #0369a1; color: #bae6fd; background: #082f49; }
+    .tree-node-card.pruned { opacity: 0.55; border-color: #334155; background: #090e17; }
+    .tree-node-card.deadlock { border-color: #991b1b; color: #fca5a5; background: #450a0a; opacity: 0.75; }
+    .tree-node-card.solved {
+      border-color: var(--green);
+      background: #052e16;
+      color: #86efac;
+      font-weight: 700;
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.45);
+    }
+    .tree-node-card.on-path {
+      box-shadow: 0 0 0 2px var(--blue), 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    .tree-node-card.selected {
+      outline: 2px solid #fff;
+      outline-offset: 1px;
+      z-index: 5;
+    }
+    .tree-node-icon { font-weight: 700; font-size: 13px; color: var(--muted); }
+    .tree-node-card.kept .tree-node-icon { color: #38bdf8; }
+    .tree-node-card.solved .tree-node-icon { color: #86efac; }
+    .tree-node-card.deadlock .tree-node-icon { color: #ef4444; }
+    .tree-node-action { font-weight: 600; letter-spacing: -0.02em; }
+    .tree-node-score { font-size: 10px; opacity: 0.8; }
+    /* Right Sidebar */
+    .right { display: flex; flex-direction: column; gap: 14px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+    .metric { padding: 10px 6px; text-align: center; border: 1px solid var(--line); border-radius: 9px; background: #020617; }
+    .metric strong { display: block; font-size: 17px; color: #fff; }
+    .metric span { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #082f49; color: #7dd3fc; border: 1px solid #0369a1; }
+    .badge.solved { background: #052e16; color: #86efac; border-color: #166534; }
+    .badge.error { background: #450a0a; color: #fca5a5; border-color: #991b1b; }
+    .cand { padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: #020617; margin-top: 7px; }
+    .cand.kept, .cand.solved { border-color: #15803d; }
+    .cand.deadlock, .cand.invalid { border-color: #7f1d1d; opacity: .75; }
+    .bar { height: 4px; background: #1e293b; border-radius: 4px; margin: 6px 0; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--blue); }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .chip { padding: 3px 7px; border: 1px solid #334155; border-radius: 5px; font: 11px ui-monospace, monospace; background: #020617; }
+    @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>Sokoban Tree-of-Thoughts (BFS) Studio</h1>
+      <div class="mono" style="color:var(--muted)">Live frontier expansion, value pruning, and branch inspection</div>
+    </div>
+    <div class="row">
+      <button id="resetBtn">Reset</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <section class="panel">
+      <div class="toolbar">
+        <div class="row">
+          <select id="levelSel"></select>
+          <select id="methodSel">
+            <option value="tot" selected>Tree-of-Thoughts (BFS)</option>
+            <option value="cot">Chain-of-Thought</option>
+            <option value="direct">Direct Policy</option>
+          </select>
+          <select id="beamSel" title="ToT Beam Width (k)">
+            <option value="2">Beam k=2</option>
+            <option value="3" selected>Beam k=3</option>
+            <option value="4">Beam k=4</option>
+            <option value="5">Beam k=5</option>
+          </select>
+          <select id="mockSel">
+            <option value="false" selected>Live LLM</option>
+            <option value="true">Offline Mock</option>
+          </select>
+        </div>
+        <div class="row">
+          <button id="playBtn" class="primary">▶ Run Search</button>
+          <button id="stopBtn" style="display:none; background:#450a0a; border-color:#991b1b; color:#fca5a5;">◼ Stop</button>
+          <button id="replayBtn" style="display:none; background:#052e16; border-color:#166534; color:#86efac; font-weight:600;">▶ Replay Solution</button>
+          <select id="replaySpeed" style="display:none;" title="Replay Speed">
+            <option value="1000">Slow (1.0s)</option>
+            <option value="600" selected>Normal (0.6s)</option>
+            <option value="300">Fast (0.3s)</option>
+          </select>
+          <select id="scrubMode">
+            <option value="path">Scrub: Active Branch Path</option>
+            <option value="tree">Scrub: BFS Exploration Order</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="arena">
+        <div id="board" class="board"></div>
+      </div>
+
+      <div class="timeline">
+        <span id="stepLbl" class="mono">Depth 0 / 0</span>
+        <input id="scrubber" type="range" min="0" max="0" value="0">
+        <span id="nodeLbl" class="mono">n0</span>
+      </div>
+
+      <div class="tree-box">
+        <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+          <h2>BFS Search Tree (Click any node to inspect)</h2>
+          <span class="mono" style="color:var(--muted)">● kept &nbsp; ○ pruned &nbsp; ✕ deadlock</span>
+        </div>
+        <div id="treeContainer"></div>
+      </div>
+    </section>
+
+    <aside class="right">
+      <section class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <h2>Search Telemetry</h2>
+          <span id="statusBadge" class="badge">READY</span>
+        </div>
+        <div class="metrics">
+          <div class="metric"><strong id="mDepth">0</strong><span>Depth</span></div>
+          <div class="metric"><strong id="mNodes">1</strong><span>Nodes</span></div>
+          <div class="metric"><strong id="mBoxes">0/0</strong><span>Locked</span></div>
+          <div class="metric"><strong id="mTokens">0</strong><span>Tokens</span></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <h2>Child Branches from Selected Node</h2>
+          <span id="branchCount" class="mono" style="color:var(--muted)">0</span>
+        </div>
+        <div id="candidates"></div>
+      </section>
+
+      <section class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <h2>Active Trajectory (Root → Node)</h2>
+          <span id="trajCount" class="mono" style="color:var(--muted)">0 moves</span>
+        </div>
+        <div id="trajectory" class="chips"></div>
+        <h2 style="margin-top:14px;">LLM Reasoning</h2>
+        <p id="reasoning" style="font-size:12px; color:#cbd5e1; line-height:1.45; margin-top:6px;">Select Run Search to watch BFS expand and prune branches.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let puzzles = [], puzzle = null, nodes = [], nodeMap = {}, selectedId = "n0", stream = null;
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function renderBoard(boardStr) {
+  const grid = boardStr.split("\n");
+  const cols = Math.max(...grid.map(r => r.length));
+  $("board").style.gridTemplateColumns = `repeat(${cols}, var(--tile))`;
+  $("board").innerHTML = "";
+  let targets = 0, locked = 0;
+  for (const row of grid) {
+    for (let c = 0; c < cols; c++) {
+      const ch = row[c] || " ";
+      const div = document.createElement("div");
+      div.className = "tile";
+      if (ch === "#") div.classList.add("wall");
+      else if (ch === ".") { div.classList.add("goal"); targets++; }
+      else if (ch === "$") div.classList.add("box");
+      else if (ch === "*") { div.classList.add("locked"); targets++; locked++; }
+      else if (ch === "@") div.classList.add("player");
+      else if (ch === "+") { div.classList.add("player", "goal"); targets++; }
+      else div.classList.add("empty");
+      $("board").appendChild(div);
+    }
+  }
+  $("mBoxes").textContent = `${locked}/${targets}`;
+}
+
+function lineageIds(nodeId) {
+  const ids = [];
+  let cur = nodeMap[nodeId];
+  while (cur) { ids.unshift(cur.id); cur = cur.parent_id ? nodeMap[cur.parent_id] : null; }
+  return ids;
+}
+
+function renderTree() {
+  if (!nodes.length) {
+    $("treeContainer").innerHTML = "";
+    return;
+  }
+
+  // 1. Group children under parent
+  const childrenMap = {};
+  const maxDepth = nodes.reduce((max, n) => Math.max(max, n.depth), 0);
+  nodes.forEach(n => {
+    if (n.parent_id) {
+      (childrenMap[n.parent_id] ||= []).push(n.id);
+    }
+  });
+
+  // 2. Recursive subtree span calculation for clean branching
+  const subtreeSpan = {};
+  function calcSpan(id) {
+    const kids = childrenMap[id] || [];
+    if (!kids.length) {
+      subtreeSpan[id] = 1;
+      return 1;
+    }
+    const sum = kids.reduce((acc, kidId) => acc + calcSpan(kidId), 0);
+    subtreeSpan[id] = Math.max(1, sum);
+    return subtreeSpan[id];
+  }
+
+  const root = nodes.find(n => !n.parent_id) || nodes[0];
+  calcSpan(root.id);
+
+  // 3. Assign horizontal slot coordinates
+  const xSlots = {};
+  function assignSlots(id, leftSlot) {
+    const kids = childrenMap[id] || [];
+    if (!kids.length) {
+      xSlots[id] = leftSlot + 0.5;
+      return 1;
+    }
+    let cur = leftSlot;
+    const midpoints = [];
+    kids.forEach(kidId => {
+      const span = subtreeSpan[kidId] || 1;
+      assignSlots(kidId, cur);
+      midpoints.push(xSlots[kidId]);
+      cur += span;
+    });
+    xSlots[id] = (midpoints[0] + midpoints[midpoints.length - 1]) / 2;
+    return cur - leftSlot;
+  }
+  assignSlots(root.id, 0);
+
+  nodes.forEach((n, idx) => {
+    if (xSlots[n.id] === undefined) xSlots[n.id] = idx + 0.5;
+  });
+
+  const COL_W = 108;
+  const ROW_H = 74;
+  const PAD_X = 60;
+  const PAD_Y = 32;
+
+  let maxPx = 420;
+  let maxPy = 180;
+  const coords = {};
+  nodes.forEach(n => {
+    const px = Math.round(xSlots[n.id] * COL_W + PAD_X);
+    const py = Math.round(n.depth * ROW_H + PAD_Y);
+    coords[n.id] = { x: px, y: py };
+    if (px > maxPx) maxPx = px;
+    if (py > maxPy) maxPy = py;
+  });
+
+  const svgW = maxPx + PAD_X + 40;
+  const svgH = maxPy + PAD_Y + 30;
+  const activeSet = new Set(lineageIds(selectedId));
+
+  // Depth background guidelines
+  const depthLines = [];
+  for (let d = 0; d <= maxDepth; d++) {
+    const dy = d * ROW_H + PAD_Y;
+    depthLines.push(`
+      <line x1="20" y1="${dy}" x2="${svgW - 20}" y2="${dy}" class="tree-depth-line" />
+      <text x="24" y="${dy - 6}" class="tree-depth-text">d=${d}</text>
+    `);
+  }
+
+  // Branch connector curves
+  const paths = [];
+  nodes.forEach(n => {
+    if (!n.parent_id || !coords[n.parent_id]) return;
+    const p = coords[n.parent_id];
+    const c = coords[n.id];
+    const isOnPath = activeSet.has(n.id) && activeSet.has(n.parent_id);
+    const my = (p.y + c.y) / 2;
+    const d = `M ${p.x} ${p.y + 16} C ${p.x} ${my}, ${c.x} ${my}, ${c.x} ${c.y - 16}`;
+    paths.push(`<path d="${d}" class="tree-edge ${n.status} ${isOnPath ? "on-path" : ""}" />`);
+  });
+
+  const actionIcons = {
+    "UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→", "START": "★"
+  };
+
+  // Node cards
+  const nodeEls = nodes.map(n => {
+    const pos = coords[n.id];
+    const isOnPath = activeSet.has(n.id);
+    const isSel = n.id === selectedId;
+    const icon = actionIcons[n.action] || "•";
+    const scoreVal = Number(n.score || 0).toFixed(2);
+    return `
+      <div class="tree-node-card ${n.status} ${isOnPath ? "on-path" : ""} ${isSel ? "selected" : ""}"
+           style="left: ${pos.x - 49}px; top: ${pos.y - 16}px;"
+           title="[${n.id}] Depth ${n.depth} • ${n.action} • Score: ${scoreVal} • Status: ${n.status}\n${n.reasoning || ""}"
+           onclick="selectNode('${n.id}')">
+        <span class="tree-node-icon">${icon}</span>
+        <span class="tree-node-action">${n.action}</span>
+        <span class="tree-node-score">${scoreVal}</span>
+      </div>
+    `;
+  }).join("");
+
+  $("treeContainer").innerHTML = `
+    <div class="tree-canvas" style="width: ${svgW}px; height: ${svgH}px;">
+      <svg class="tree-svg" width="${svgW}" height="${svgH}">
+        ${depthLines.join("")}
+        ${paths.join("")}
+      </svg>
+      ${nodeEls}
+    </div>
+  `;
+}
+
+function selectNode(nodeId) {
+  const node = nodeMap[nodeId];
+  if (!node) return;
+  selectedId = nodeId;
+  renderBoard(node.board);
+  renderTree();
+
+  $("mDepth").textContent = node.depth;
+  $("mNodes").textContent = nodes.length;
+  $("nodeLbl").textContent = `${node.id} (${node.action})`;
+  $("reasoning").textContent = node.reasoning || "No reasoning text.";
+
+  const path = node.path || [];
+  $("trajCount").textContent = `${path.length} moves`;
+  $("trajectory").innerHTML = path.length
+    ? path.map((m, i) => `<span class="chip">${i + 1}. ${m}</span>`).join("")
+    : `<span class="mono" style="color:var(--muted)">Root state</span>`;
+
+  const cands = node.candidates || [];
+  $("branchCount").textContent = `${cands.length} evaluated`;
+  $("candidates").innerHTML = cands.length ? cands.map(c => `
+    <div class="cand ${c.status || ""}" ${c.child_id ? `style="cursor:pointer" onclick="selectNode('${c.child_id}')"` : ""}>
+      <div class="row" style="justify-content:space-between; font:12px ui-monospace,monospace;">
+        <b>${c.direction} <span style="color:var(--muted)">[${c.status}]</span></b>
+        <span>${Number(c.score || 0).toFixed(2)}</span>
+      </div>
+      <div class="bar"><i style="width:${Math.max(0, Math.min(100, (c.score || 0) * 100))}%"></i></div>
+      <div style="font-size:12px; color:var(--muted)">${c.reason || ""}</div>
+    </div>`).join("") : `<div class="mono" style="color:var(--muted); margin-top:8px;">Leaf / unexpanded node</div>`;
+
+  // Sync scrubber
+  const mode = $("scrubMode").value;
+  const seq = mode === "path" ? lineageIds(selectedId) : nodes.map(n => n.id);
+  const idx = Math.max(0, seq.indexOf(selectedId));
+  $("scrubber").max = Math.max(0, seq.length - 1);
+  $("scrubber").value = idx;
+  $("stepLbl").textContent = mode === "path" ? `Depth ${idx} / ${seq.length - 1}` : `Node ${idx + 1} / ${seq.length}`;
+}
+
+let replayTimer = null;
+
+function stopReplay() {
+  if (replayTimer) {
+    clearInterval(replayTimer);
+    replayTimer = null;
+  }
+  $("replayBtn").textContent = "▶ Replay Solution";
+}
+
+function replaySolution() {
+  if (replayTimer) {
+    stopReplay();
+    return;
+  }
+  const solvedNode = nodes.find(n => n.status === "solved") || nodeMap[selectedId];
+  if (!solvedNode) return;
+  const pathSeq = lineageIds(solvedNode.id);
+  if (!pathSeq.length) return;
+
+  $("scrubMode").value = "path";
+  let step = 0;
+  selectNode(pathSeq[0]);
+  $("replayBtn").textContent = "⏸ Pause Replay";
+
+  const delay = Number($("replaySpeed").value) || 600;
+  replayTimer = setInterval(() => {
+    step++;
+    if (step >= pathSeq.length) {
+      stopReplay();
+      return;
+    }
+    selectNode(pathSeq[step]);
+  }, delay);
+}
+
+function stopSearch() {
+  if (stream) {
+    stream.close();
+    stream = null;
+  }
+  $("stopBtn").style.display = "none";
+  if ($("statusBadge").textContent === "SOLVING") {
+    $("statusBadge").textContent = "STOPPED";
+    $("statusBadge").className = "badge";
+  }
+}
+
+function resetState() {
+  stopReplay();
+  stopSearch();
+  $("replayBtn").style.display = "none";
+  $("replaySpeed").style.display = "none";
+  nodes = [{
+    id: "n0", parent_id: null, depth: 0, action: "START",
+    board: puzzle.board, path: [], score: 0, status: "kept",
+    reasoning: "Initial board ready.", candidates: []
+  }];
+  nodeMap = { n0: nodes[0] };
+  $("mTokens").textContent = "0";
+  $("statusBadge").textContent = "READY";
+  $("statusBadge").className = "badge";
+  selectNode("n0");
+}
+
+async function loadPuzzle(id) {
+  puzzle = await api(`/api/puzzle/${id}`);
+  resetState();
+}
+
+async function startSearch() {
+  resetState();
+  $("statusBadge").textContent = "SOLVING";
+  $("statusBadge").className = "badge";
+  $("stopBtn").style.display = "inline-block";
+
+  try {
+    const { run_id } = await api("/api/solve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        puzzle_id: Number($("levelSel").value),
+        method: $("methodSel").value,
+        beam_width: Number($("beamSel").value),
+        mock: $("mockSel").value === "true",
+        n_steps: 45
+      })
+    });
+
+    nodes = []; nodeMap = {};
+    stream = new EventSource(`/api/run/${run_id}/events`);
+    stream.onmessage = e => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === "node") {
+        if (!nodeMap[msg.node.id]) {
+          nodes.push(msg.node);
+        } else {
+          const idx = nodes.findIndex(n => n.id === msg.node.id);
+          if (idx >= 0) nodes[idx] = msg.node;
+        }
+        nodeMap[msg.node.id] = msg.node;
+        if (msg.usage) $("mTokens").textContent = msg.usage.tokens;
+        selectNode(msg.node.id);
+
+        if (msg.node.status === "solved") {
+          $("replayBtn").style.display = "inline-block";
+          $("replaySpeed").style.display = "inline-block";
+        }
+      } else if (msg.type === "node_update") {
+        nodeMap[msg.node.id] = msg.node;
+        const idx = nodes.findIndex(n => n.id === msg.node.id);
+        if (idx >= 0) nodes[idx] = msg.node;
+        if (selectedId === msg.node.id) selectNode(msg.node.id);
+        else renderTree();
+      } else if (msg.type === "error") {
+        $("statusBadge").textContent = "ERROR";
+        $("statusBadge").className = "badge error";
+        $("reasoning").textContent = msg.message;
+        $("stopBtn").style.display = "none";
+        if (stream) { stream.close(); stream = null; }
+      } else if (msg.type === "done") {
+        $("statusBadge").textContent = msg.status.toUpperCase();
+        $("statusBadge").className = `badge ${msg.status === "solved" ? "solved" : ""}`;
+        $("stopBtn").style.display = "none";
+        if (msg.status === "solved") {
+          $("replayBtn").style.display = "inline-block";
+          $("replaySpeed").style.display = "inline-block";
+          const solvedNode = nodes.find(n => n.status === "solved");
+          if (solvedNode) selectNode(solvedNode.id);
+        }
+        if (stream) { stream.close(); stream = null; }
+      }
+    };
+    stream.onerror = () => {
+      if (stream) { stream.close(); stream = null; }
+      $("stopBtn").style.display = "none";
+    };
+  } catch (err) {
+    $("statusBadge").textContent = "ERROR";
+    $("statusBadge").className = "badge error";
+    $("reasoning").textContent = err.message || "Failed to start solver.";
+    $("stopBtn").style.display = "none";
+  }
+}
+
+$("scrubber").oninput = e => {
+  stopReplay();
+  const mode = $("scrubMode").value;
+  const seq = mode === "path" ? lineageIds(selectedId) : nodes.map(n => n.id);
+  const targetId = seq[Number(e.target.value)];
+  if (targetId) selectNode(targetId);
+};
+$("scrubMode").onchange = () => selectNode(selectedId);
+$("levelSel").onchange = e => loadPuzzle(e.target.value);
+$("resetBtn").onclick = resetState;
+$("playBtn").onclick = startSearch;
+$("stopBtn").onclick = stopSearch;
+$("replayBtn").onclick = replaySolution;
+
+(async () => {
+  puzzles = await api("/api/puzzles");
+  $("levelSel").innerHTML = puzzles.map(p => `<option value="${p.id}">${p.id + 1}. ${p.name}</option>`).join("");
+  await loadPuzzle(puzzles[0].id);
+})();
+</script>
+</body>
+</html>

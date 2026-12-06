@@ -1,0 +1,40 @@
+[
+    {
+        "steps": [
+            {
+                "step": 0,
+                "x": "Push the box down into the target. (1 box, 5x5)\n#####\n# @ #\n# $ #\n# . #\n#####",
+                "ys": [
+                    ""
+                ],
+                "new_ys": [
+                    "DOWN\nDONE"
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "DOWN\nDONE"
+                ]
+            }
+        ],
+        "idx": 1,
+        "ys": [
+            "DOWN\nDONE"
+        ],
+        "infos": [
+            {
+                "r": 1.0,
+                "moves": [
+                    "DOWN"
+                ],
+                "won": true
+            }
+        ],
+        "usage_so_far": {
+            "completion_tokens": 198,
+            "prompt_tokens": 517,
+            "cost": 9.817499999999999e-05
+        }
+    }
+]

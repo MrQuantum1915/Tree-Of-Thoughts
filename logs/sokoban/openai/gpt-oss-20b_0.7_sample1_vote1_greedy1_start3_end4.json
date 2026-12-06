@@ -1,0 +1,42 @@
+[
+    {
+        "steps": [
+            {
+                "step": 0,
+                "x": "Push each box one step right onto its target. (2 boxes, 5x7)\n#######\n#     #\n#@$.  #\n#  $. #\n#######",
+                "ys": [
+                    ""
+                ],
+                "new_ys": [
+                    "RIGHT\nDOWN\nRIGHT\nDONE"
+                ],
+                "values": [
+                    1
+                ],
+                "select_new_ys": [
+                    "RIGHT\nDOWN\nRIGHT\nDONE"
+                ]
+            }
+        ],
+        "idx": 3,
+        "ys": [
+            "RIGHT\nDOWN\nRIGHT\nDONE"
+        ],
+        "infos": [
+            {
+                "r": 1.0,
+                "moves": [
+                    "RIGHT",
+                    "DOWN",
+                    "RIGHT"
+                ],
+                "won": true
+            }
+        ],
+        "usage_so_far": {
+            "completion_tokens": 373,
+            "prompt_tokens": 526,
+            "cost": 0.00015135
+        }
+    }
+]
